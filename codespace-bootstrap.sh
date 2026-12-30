@@ -44,13 +44,13 @@ if ! curl -s -m 3 http://127.0.0.1:9222/json/version >/dev/null; then
   done
 fi
 
-# 4) bot
-pkill -f "$ROOT/bot.py" 2>/dev/null
+# 4) arena bridge (the Worker calls this)
+pkill -f "arena_bridge.py" 2>/dev/null
 sleep 1
-export DATA_DIR="$ROOT/data" CDP_PORT=9222
-nohup python3 -u "$ROOT/bot.py" >>"$ROOT/bot.log" 2>&1 &
-sleep 3
-echo "bot pid: $(pgrep -f "$ROOT/bot.py" | head -1)"
-curl -s -m 5 "http://127.0.0.1:${PORT:-7860}/" || true
+export CDP_PORT=9222 BRIDGE_PORT=8001
+nohup python3 -u "$ROOT/arena_bridge.py" >>"$ROOT/bridge.log" 2>&1 &
+sleep 4
+echo "bridge pid: $(pgrep -f arena_bridge.py | head -1)"
+curl -s -m 5 "http://127.0.0.1:8001/health" || true
 echo
 echo "=== done $(date -u) ==="

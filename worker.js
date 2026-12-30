@@ -112,6 +112,29 @@ async function handle(env, update) {
   }
 
   await typing(env, chatId);
+
+  // 1) arena through the codespace bridge (it answers Telegram itself)
+  if (env.ARENA_BRIDGE) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 8000);
+      const r = await fetch(`${env.ARENA_BRIDGE.replace(/\/$/, "")}/ask?key=${encodeURIComponent(env.BRIDGE_KEY || "")}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ chat: chatId, text }),
+        signal: ctrl.signal,
+      });
+      clearTimeout(timer);
+      if (r.ok) {
+        const j = await r.json().catch(() => ({}));
+        if (j && j.accepted) return;
+      }
+    } catch (e) {
+      // bridge down -> fall through to Groq
+    }
+  }
+
+  // 2) fallback brain
   const msgs = [...(await history(env, chatId)), { role: "user", content: text }];
   try {
     const reply = await askGroq(env, msgs);
