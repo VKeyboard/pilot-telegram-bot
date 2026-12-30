@@ -139,6 +139,21 @@ export default {
             { status: 500, headers: { "content-type": "application/json; charset=utf-8" } });
         }
       }
+      if (url.pathname === "/report") {
+        if (!env.WEBHOOK_SECRET || url.searchParams.get("key") !== env.WEBHOOK_SECRET) {
+          return new Response("forbidden", { status: 403 });
+        }
+        const msg = (url.searchParams.get("msg") || "").slice(0, 4000);
+        if (env.PILOT_KV) await env.PILOT_KV.put("report:last", new Date().toISOString() + " " + msg, { expirationTtl: 86400 });
+        return new Response("ok", { status: 200 });
+      }
+      if (url.pathname === "/last") {
+        if (!env.WEBHOOK_SECRET || url.searchParams.get("key") !== env.WEBHOOK_SECRET) {
+          return new Response("forbidden", { status: 403 });
+        }
+        const v = env.PILOT_KV ? await env.PILOT_KV.get("report:last") : null;
+        return new Response(v || "(empty)", { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
+      }
       return new Response("Pilot up", { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
     }
     if (request.method !== "POST") return new Response("method not allowed", { status: 405 });

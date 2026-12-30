@@ -4,8 +4,8 @@
 # makes sure Chrome with the persistent arena profile is up, and (re)starts the bot.
 set -u
 ROOT=/workspaces/pilot
-LOG=$ROOT/boot.log
-mkdir -p "$ROOT"
+LOG=/workspaces/pilot-boot.log
+mkdir -p /workspaces
 exec >>"$LOG" 2>&1
 echo "=== bootstrap $(date -u) ==="
 
@@ -19,7 +19,8 @@ fi
 if [ -d "$ROOT/.git" ]; then
   (cd "$ROOT" && git fetch -q origin && git reset -q --hard origin/main)
 else
-  git clone -q https://github.com/VKeyboard/pilot-telegram-bot.git "$ROOT" || exit 1
+  rm -rf "$ROOT"
+  git clone -q https://github.com/VKeyboard/pilot-telegram-bot.git "$ROOT" || { echo "clone failed"; exit 1; }
 fi
 cd "$ROOT"
 
