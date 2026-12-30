@@ -456,6 +456,12 @@ def ask_arena(user, text, attachments):
     return reply, chat_url
 
 
+def ask_groq(history, user_text, attachments):
+    return brain_openai_compatible(history, user_text, attachments,
+                                   "https://api.groq.com/openai/v1/chat/completions",
+                                   GROQ_API_KEY, GROQ_MODEL)
+
+
 def ask(history, user_text, attachments):
     if BRAIN == "gemini":
         return brain_gemini(history, user_text, attachments)
@@ -646,10 +652,16 @@ def answer(chat_id, u, text, attachments, want_voice=False):
                     send(chat_id, "استلمت الملف، لكن تحليل الملفات على Arena لسه مش متاح. "
                                   "ابعت طلبك نص وأنا أرد عليك.")
                     return
-                reply, chat_url = ask_arena(u, text, attachments)
-                with _lock:
-                    u["arena_chat"] = chat_url
-                    _state_dirty["users"] = True
+                try:
+                    reply, chat_url = ask_arena(u, text, attachments)
+                    with _lock:
+                        u["arena_chat"] = chat_url
+                        _state_dirty["users"] = True
+                except Exception as arena_err:
+                    log("arena unavailable (%s) - answering from the fallback brain" % arena_err)
+                    if not GROQ_API_KEY:
+                        raise
+                    reply = ask_groq(history, text, attachments)
             else:
                 reply = ask(history, text, attachments)
         except Exception as e:
