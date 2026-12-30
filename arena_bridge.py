@@ -22,6 +22,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import arena
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 BRIDGE_KEY = os.environ.get("BRIDGE_KEY", "")
 CDP_PORT = int(os.environ.get("CDP_PORT", "9222"))
 ARENA_MODEL = os.environ.get("ARENA_MODEL", "gemini-3.8-flash-high")
@@ -55,6 +57,27 @@ def save_map(m):
             json.dump(m, f)
     except Exception as e:
         print("map save failed:", e, flush=True)
+
+
+def ask_groq(text):
+    """Same persona, different engine: used when arena is unavailable."""
+    if not GROQ_API_KEY:
+        raise RuntimeError("no GROQ_API_KEY")
+    body = json.dumps({
+        "model": GROQ_MODEL,
+        "messages": [{"role": "system", "content": PERSONA},
+                     {"role": "user", "content": text}],
+        "temperature": 0.7, "max_tokens": 1500,
+    }).encode()
+    req = urllib.request.Request("https://api.groq.com/openai/v1/chat/completions", data=body,
+                                 headers={"Content-Type": "application/json",
+                                          "Authorization": "Bearer " + GROQ_API_KEY})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        d = json.loads(r.read().decode())
+    out = (d.get("choices") or [{}])[0].get("message", {}).get("content", "")
+    if not out.strip():
+        raise RuntimeError("empty groq answer")
+    return out.strip()
 
 
 def tg(method, **params):
@@ -94,10 +117,15 @@ def work(chat, text):
         send(chat, answer)
         print("answered chat %s via arena" % chat, flush=True)
     except Exception as e:
-        print("arena ask failed for %s: %s" % (chat, e), flush=True)
-        tg("sendMessage", chat_id=chat,
-           text="تعذر الوصول لـ Arena دلوقتي، هجرب تاني في رسالتك الجاية.",
-           disable_web_page_preview="true")
+        print("arena ask failed for %s: %s - falling back to Groq" % (chat, e), flush=True)
+        try:
+            send(chat, ask_groq(text))
+            print("answered chat %s via groq fallback" % chat, flush=True)
+        except Exception as e2:
+            print("groq fallback failed: %s" % e2, flush=True)
+            tg("sendMessage", chat_id=chat,
+               text="حصلت مشكلة مؤقتة عندي. جرّب تبعت تاني بعد لحظات.",
+               disable_web_page_preview="true")
 
 
 class H(BaseHTTPRequestHandler):
