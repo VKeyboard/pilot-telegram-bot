@@ -149,6 +149,18 @@ class ArenaEngine:
     def _type(self, text):
         if not self._focus_composer():
             raise ChromeError("composer not found")
+        # a real click on the composer: a page that never had focus ignores key events
+        box = self.chrome.eval(
+            "(() => { const el=document.querySelector('%s');"
+            " if(!el) return null; const r=el.getBoundingClientRect();"
+            " return [r.x + r.width/2, r.y + r.height/2]; })()" % COMPOSER)
+        if box:
+            x, y = box
+            for t in ("mousePressed", "mouseReleased"):
+                self.chrome.call("Input.dispatchMouseEvent", type=t, x=x, y=y,
+                                 button="left", clickCount=1)
+            time.sleep(0.3)
+            self._focus_composer()
         # trusted text input, then Enter
         self.chrome.call("Input.insertText", text=text)
         time.sleep(0.2)
